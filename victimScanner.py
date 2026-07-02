@@ -1,4 +1,4 @@
-# V2: Identificação de cores, apenas um lado
+# V2: Identificação de cores, sistema de votação
 import sensor
 
 sensor.reset()
@@ -68,11 +68,24 @@ while True:
             top_color = get_color(top.l_mean(), top.a_mean(), top.b_mean())
             bottom_color = get_color(bottom.l_mean(), bottom.a_mean(), bottom.b_mean())
 
+            votes = {
+                "green": 0,
+                "yellow": 0,
+                "red": 0,
+                "black": 0,
+                "unknown": 0,
+            }
+
+            for color in (right_color, left_color, top_color, bottom_color):
+                votes[color] += 1
+
+            winner = max(votes, key=votes.get)
+
             # Drawing
             img.draw_circle(cx + deslocamento, cy, 3, color=(255, 0, 0))
             img.draw_circle(cx - deslocamento, cy, 3, color=(255, 0, 0))
             img.draw_circle(cx, cy + deslocamento, 3, color=(255, 0, 0))
             img.draw_circle(cx, cy - deslocamento, 3, color=(255, 0, 0))
 
-            print(right_color, end=" ")
+            print(winner, end=" ")
         print()
