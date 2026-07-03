@@ -1,4 +1,4 @@
-# V1.1.0: Cleaning the code
+# V1.2.0-Alpha: Adding Values and Validating victms
 import sensor
 
 sensor.reset()
@@ -10,11 +10,22 @@ sensor.skip_frames(time=2000)
 
 # Thresholds LAB
 thresholds = {
+    "black": (5, 29, -14, 3, -24, 12),
+    "red": (30, 43, 24, 43, 7, 24),
+    "yellow": (51, 74, -26, 4, 16, 34),
     "green": (22, 48, -36, -15, -6, 25),
-    "yellow": (49, 65, -13, 8, 13, 31),
-    "red": (17, 32, 17, 32, 8, 19),
-    "black": (2, 11, -10, 2, -6, 4)
+    "blue": (41, 58, -16, 2, -39, -15)
 }
+
+# Color values
+color_values = {
+    "black": -2,
+    "red": -1,
+    "yellow": 0,
+    "green": 1,
+    "blue": 2,
+}
+colors = []
 
 # votes used to set the ring color
 votes = {
@@ -50,6 +61,14 @@ def read_color(x, y):
     return "unknown"
 
 
+def validate_victims(colors):
+    total_points = 0
+    for color in (colors):
+        if color == "unknown": return None
+        total_points += color_values[color]
+    return [total_points, 0 <= total_points <= 2]
+
+
 while True:
     img = sensor.snapshot()
 
@@ -57,7 +76,7 @@ while True:
     img_cx = img.width() // 2
     img_cy = img.height() // 2
 
-    circles = img.find_circles(threshold=4500, r_min=50, r_max=95, x_margin=35, y_margin=35, r_margin=12)
+    circles = img.find_circles(threshold=4900, r_min=50, r_max=95, x_margin=35, y_margin=35, r_margin=12)
     if circles:
         c = max(circles, key=lambda c: c.r())
 
@@ -85,7 +104,8 @@ while True:
                 img.draw_circle(x, y, 3, color=(255, 0, 0))  # Drawing
 
                 votes[sample_color] += 1
-            winner = max(votes, key=votes.get)
 
-            print(winner, end=" ")
-        print()
+            colors.append(max(votes, key=votes.get))
+        print(colors)
+        print(validate_victims(colors))
+        colors = []
