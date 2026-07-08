@@ -1,5 +1,6 @@
-# V1.2.0-Alpha: Adding Values and Validating victms
-import sensor
+# V1.3.0-Beta: Validating letters with ML
+import sensor, ml, time
+clock = time.clock()
 
 sensor.reset()
 sensor.set_pixformat(sensor.RGB565)
@@ -7,14 +8,22 @@ sensor.set_framesize(sensor.QVGA)
 sensor.set_hmirror(True)
 sensor.set_vflip(True)
 sensor.skip_frames(time=2000)
+sensor.set_auto_gain(False)
+sensor.set_auto_whitebal(False)
+sensor.set_auto_exposure(False)
+
+net = ml.Model("main.tflite")
+labels = [line.rstrip("\n") for line in open("labels.txt")]
+label = None
+confidence = None
 
 # Thresholds LAB
 thresholds = {
-    "black": (5, 29, -14, 3, -24, 12),
-    "red": (30, 43, 24, 43, 7, 24),
-    "yellow": (51, 74, -26, 4, 16, 34),
-    "green": (22, 48, -36, -15, -6, 25),
-    "blue": (41, 58, -16, 2, -39, -15)
+    "black": (3, 11, -11, 0, -3, 7),
+    "red": (14, 27, 12, 29, 3, 19),
+    "yellow": (53, 67, -21, 1, 13, 56),
+    "green": (25, 35, -26, -12, -4, 19),
+    "blue": (27, 37, -17, -1, -29, -3)
 }
 
 # Color values
@@ -25,7 +34,6 @@ color_values = {
     "green": 1,
     "blue": 2,
 }
-colors = []
 
 # votes used to set the ring color
 votes = {
@@ -69,22 +77,23 @@ def validate_victims(colors):
     return [total_points, 0 <= total_points <= 2]
 
 
-while True:
-    img = sensor.snapshot()
+def detect_circle_victim(img):
+    colors = []
+    # Image processing (to identify yellow circles)
+    img_binary = img.copy()
+    img_binary.binary([thresholds["yellow"]])
+    img_binary.erode(1)
+    img_binary.dilate(1)
 
-    # Image center
-    img_cx = img.width() // 2
-    img_cy = img.height() // 2
-
-    circles = img.find_circles(threshold=4900, r_min=50, r_max=95, x_margin=35, y_margin=35, r_margin=12)
+    circles = img_binary.find_circles(threshold=4500, r_min=50, r_max=95, x_margin=35, y_margin=35, r_margin=12)
+    if not circles:
+        circles = img.find_circles(threshold=4500, r_min=50, r_max=95, x_margin=35, y_margin=35, r_margin=12)
     if circles:
         c = max(circles, key=lambda c: c.r())
 
         cx = c.x()
         cy = c.y()
         cr = c.r()
-        img.draw_circle((cx, cy, cr), color=(255, 0, 0))
-        img.draw_cross(cx, cy, color=(255, 255, 0))
 
         # For each ring
         for radius_ratio in distances:
@@ -106,6 +115,34 @@ while True:
                 votes[sample_color] += 1
 
             colors.append(max(votes, key=votes.get))
-        print(colors)
-        print(validate_victims(colors))
-        colors = []
+
+        # Debug draw
+        img.draw_circle((cx, cy, cr), color=(255, 0, 0))
+        img.draw_cross(cx, cy, color=(255, 255, 0))
+
+        # print(colors)
+        return validate_victims(colors)
+
+
+def detect_letter(img):
+    prediction = net.predict([img])[0].flatten().tolist()
+    max_index = prediction.index(max(prediction))
+    if labels[max_index] == "unknown":
+        return None, None
+    if prediction[max_index] > 0.87:
+        return labels[max_index], prediction[max_index]
+    return None, None
+
+
+while True:
+    clock.tick()
+    img = sensor.snapshot()
+
+    color_result = detect_circle_victim(img)
+    if color_result:
+        print(color_result)
+    else:
+        label, confidence = detect_letter(img)
+        if label:
+            print(label, confidence)
+    print(clock.fps())
